@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entregas</title>
+<style>
+body{font-family:sans-serif;margin:0;padding:16px;background:#f4f4f4}
+input,select,textarea,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-size:16px;border-radius:8px;border:1px solid #bbb}
+button{background:#1a7f37;color:#fff;border:0}
+.card{background:#fff;padding:12px;border-radius:10px;margin:10px 0}
+.sec{background:#555}
+</style></head><body>
+<div id="app"></div>
+<script>
+const DB='https://entregas-17566-default-rtdb.firebaseio.com';
+const ADMIN='1201'; // senha do entregador: troque
+const app=document.getElementById('app');
+let user=null;
+async function get(p){const r=await fetch(DB+p+'.json');return (await r.json())||{};}
+async function put(p,v){await fetch(DB+p+'.json',{method:'PUT',body:JSON.stringify(v)});}
+async function post(p,v){await fetch(DB+p+'.json',{method:'POST',body:JSON.stringify(v)});}
+async function del(p){await fetch(DB+p+'.json',{method:'DELETE'});}
+function login(){
+app.innerHTML=`<h2>Entrar</h2><input id=n placeholder="Nome do comércio (ou Entregador)"><input id=s type=password placeholder="Senha"><button onclick="entrar()">Entrar</button>`;}
+async function entrar(){
+const n=document.getElementById('n').value.trim(),s=document.getElementById('s').value;
+if(n.toLowerCase()==='entregador'&&s===ADMIN){user={tipo:'admin'};return admin();}
+const c=await get('/comercios');
+for(const k in c){if(c[k].nome.toLowerCase()===n.toLowerCase()&&c[k].senha===s){user={tipo:'com',nome:c[k].nome};return comercio();}}
+alert('Nome ou senha errados');}
+function comercio(){
+app.innerHTML=`<h2>${user.nome}</h2><h3>Nova entrega</h3>
+<input id=cl placeholder="Nome do cliente"><input id=tel type=tel placeholder="Telefone"><input id=end placeholder="Endereço">
+<input id=val placeholder="Valor a cobrar (R$)"><select id=pg><option>Já pago</option><option>Dinheiro</option><option>Pix</option><option>Cartão</option></select>
+<textarea id=obs placeholder="Observação"></textarea><button onclick="enviar()">Enviar entrega</button>
+<button class=sec onclick="login()">Sair</button>`;}
+async function enviar(){
+const g=i=>document.getElementById(i).value;
+if(!g('cl')||!g('end')){alert('Preencha cliente e endereço');return;}
+await post('/pedidos',{comercio:user.nome,cliente:g('cl'),tel:g('tel'),end:g('end'),valor:g('val'),pg:g('pg'),obs:g('obs'),status:'Novo',hora:Date.now()});
+alert('Entrega enviada!');comercio();}
+let timer;
+async function admin(){
+clearInterval(timer);await desenhar();timer=setInterval(()=>{if(user&&user.tipo==='admin'&&!document.activeElement.matches('input'))desenhar();},8000);}
+async function desenhar(){
+const p=await get('/pedidos'),c=await get('/comercios');
+let h='<h2>Pedidos</h2>';
+const ids=Object.keys(p).sort((a,b)=>p[a].hora-p[b].hora);
+for(const k of ids){const o=p[k];if(o.status==='Entregue')continue;
+h+=`<div class=card><b>${o.comercio}</b> - ${o.status}<br>${o.cliente} - ${o.tel}<br>${o.end}<br>R$ ${o.valor} (${o.pg})<br>${o.obs||''}
+<a href="https://www.google.com/maps/search/${encodeURIComponent(o.end)}" target=_blank><button class=sec>Abrir no mapa</button></a>
+<button onclick="st('${k}','A caminho')">A caminho</button><button onclick="st('${k}','Entregue')">Entregue</button></div>`;}
+h+='<h2>Comércios</h2>';
+for(const k in c)h+=`<div class=card>${c[k].nome} <button class=sec onclick="rm('${k}')">Remover</button></div>`;
+h+=`<input id=cn placeholder="Nome do comércio"><input id=cs placeholder="Senha"><button onclick="add()">Cadastrar comércio</button><button class=sec onclick="login()">Sair</button>`;
+app.innerHTML=h;}
+async function st(k,s){await put('/pedidos/'+k+'/status',s);desenhar();}
+async function add(){const n=document.getElementById('cn').value.trim(),s=document.getElementById('cs').value;if(!n||!s)return;await post('/comercios',{nome:n,senha:s});desenhar();}
+async function rm(k){await del('/comercios/'+k);desenhar();}
+login();
+</script></body></html>
